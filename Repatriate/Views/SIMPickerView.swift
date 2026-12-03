@@ -32,7 +32,9 @@ struct SIMPickerView: View {
                 ForEach(SpecialSIM.all) { sim in
                     Button { onSelect(sim) } label: {
                         Text("\(sim.id)")
-                            .font(.system(size: 64, weight: .bold, design: .rounded))
+                            .font(.system(size: 56, weight: .bold, design: .rounded))
+                            .minimumScaleFactor(0.5)
+                            .lineLimit(1)
                     }
                     .buttonStyle(SIMCardButtonStyle())
                     .accessibilityLabel(sim.title)

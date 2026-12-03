@@ -12,10 +12,13 @@ enum AppConfig {
     /// the app is a proof of concept).
     static let reasonCode = "training"
 
+    /// Reference recorded against each search for traceability.
+    static let reference = "lwg-repatriate-demo"
+
     /// Ask the API to refresh network / SIM-swap / IMEI data for the MSISDN.
     /// Requires Number Intel permission on the account.
     static let updateMobileNetworkStatus = true
 
     /// Also return events for identifiers related to the MSISDN (e.g. IMEIs).
-    static let includeRelatedEvents = false
+    static let includeRelatedEvents = true
 }

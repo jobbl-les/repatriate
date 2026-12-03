@@ -76,6 +76,7 @@ struct NMPRClient {
             identifier: msisdn,
             agentId: pat,
             reasonCode: AppConfig.reasonCode,
+            reference: AppConfig.reference,
             updateMobileNetworkStatus: AppConfig.updateMobileNetworkStatus,
             includeRelatedEvents: AppConfig.includeRelatedEvents
         )

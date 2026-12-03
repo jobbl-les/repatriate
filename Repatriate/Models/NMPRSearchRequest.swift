@@ -14,6 +14,9 @@ struct NMPRSearchRequest: Encodable {
     /// Reason for the search (one of the API's `reasonCode` enum values).
     let reasonCode: String
 
+    /// Caller-supplied reference for traceability.
+    let reference: String?
+
     /// Refresh current/origin network, SIM/device swap and IMEI for an MSISDN.
     let updateMobileNetworkStatus: Bool?
 

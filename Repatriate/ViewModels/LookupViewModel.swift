@@ -11,8 +11,10 @@ final class LookupViewModel: ObservableObject {
         case waitingForNetwork(SpecialSIM)
         /// API call in flight.
         case searching(SpecialSIM)
-        /// API call finished (successfully or not); raw text to display.
-        case result(SpecialSIM, String)
+        /// Search succeeded; the parsed summary to display.
+        case summary(SpecialSIM, NMPRSearchResult, raw: String)
+        /// Search failed or returned something unreadable; text to display.
+        case failure(SpecialSIM, String)
     }
 
     /// Current step of the flow; the views switch on this.
@@ -38,9 +40,15 @@ final class LookupViewModel: ObservableObject {
         phase = .searching(sim)
         do {
             let result = try await client.search(msisdn: sim.msisdn)
-            phase = .result(sim, "HTTP \(result.statusCode)\n\n\(result.body)")
+            if (200..<300).contains(result.statusCode),
+               let parsed = NMPRSearchResult.parse(body: result.body) {
+                phase = .summary(sim, parsed, raw: result.body)
+            } else {
+                // Non-2xx or no summary block: show the raw reply so nothing is hidden.
+                phase = .failure(sim, "HTTP \(result.statusCode)\n\n\(result.body)")
+            }
         } catch {
-            phase = .result(sim, error.localizedDescription)
+            phase = .failure(sim, error.localizedDescription)
         }
     }
 

@@ -51,21 +51,22 @@ struct SlotReel: View {
     }
 }
 
-/// Opening animation shown before authentication (about 9 seconds).
+/// Opening animation shown before authentication (about 5.5 seconds).
 ///
-/// 1. 0 to 7s: "RECYCLE" fades in, the reel cycles through REUSE, RECOVER,
-///    RETURN and REFURB, then the whole word is erased right to left.
-/// 2. 7 to 8.5s: the supplied Recipero logo replaces it and settles.
+/// 1. 0 to about 3.9s: "RECYCLE" fades in, the reel cycles through REUSE,
+///    RECOVER, RETURN, REFURB and finally REPATRIATE, then the whole word
+///    is erased right to left.
+/// 2. About 3.9 to 4.7s: the supplied Recipero logo replaces it and settles.
 /// 3. Then the logo glides to the top of the screen as the ground fades
 ///    from brand red to white, landing exactly where `BrandBar` sits.
 struct IntroView: View {
     /// Called once the animation has finished.
     let onFinished: () -> Void
 
-    /// Suffixes that follow the fixed "RE": RECYCLE, REUSE, RECOVER, RETURN, REFURB.
-    private let suffixes = ["CYCLE", "USE", "COVER", "TURN", "FURB"]
+    /// Suffixes that follow the fixed "RE": RECYCLE, REUSE, RECOVER, RETURN, REFURB, REPATRIATE.
+    private let suffixes = ["CYCLE", "USE", "COVER", "TURN", "FURB", "PATRIATE"]
     /// Widest word; fixes the stage width so erasing stays left-anchored.
-    private let widestWord = "RECYCLE"
+    private let widestWord = "REPATRIATE"
 
     /// Reel position (index into `suffixes`).
     @State private var step = 0
@@ -137,37 +138,37 @@ struct IntroView: View {
     /// Runs the whole timeline.
     private func play() async {
         // Reduce Motion swaps scrolling for dissolves, with the same timing.
-        let move: Animation = reduceMotion ? .easeInOut(duration: 0.3)
-                                           : .timingCurve(0.2, 0, 0, 1, duration: 0.35)
+        let move: Animation = reduceMotion ? .easeInOut(duration: 0.2)
+                                           : .timingCurve(0.2, 0, 0, 1, duration: 0.25)
 
-        // Word phase (0 to 7s): fade in RECYCLE, cycle the reel, erase.
-        withAnimation(.easeOut(duration: 0.4)) { wordOpacity = 1 }
-        try? await Task.sleep(for: .seconds(1.25))
+        // Word phase: fade in RECYCLE, cycle the reel, erase.
+        withAnimation(.easeOut(duration: 0.25)) { wordOpacity = 1 }
+        try? await Task.sleep(for: .seconds(0.55))
         for index in 1..<suffixes.count {
             withAnimation(move) { step = index }
-            // The last word (REFURB) gets a slightly shorter dwell so the erase ends at 7s.
-            try? await Task.sleep(for: .seconds(index == suffixes.count - 1 ? 1.2 : 1.25))
+            // The final word, REPATRIATE, lingers a touch longer.
+            try? await Task.sleep(for: .seconds(index == suffixes.count - 1 ? 0.75 : 0.5))
         }
         erasing = true
         let letters = ("RE" + suffixes[suffixes.count - 1]).count
         for count in 1...letters {
             erased = count
-            try? await Task.sleep(for: .seconds(0.13))
+            try? await Task.sleep(for: .seconds(0.05))
         }
         wordOpacity = 0
 
-        // Logo phase (7 to 8.5s): the supplied logo replaces the word and settles.
-        withAnimation(.easeOut(duration: 0.4)) { logoShown = 1 }
-        try? await Task.sleep(for: .seconds(1.5))
+        // Logo phase: the supplied logo replaces the word and settles.
+        withAnimation(.easeOut(duration: 0.25)) { logoShown = 1 }
+        try? await Task.sleep(for: .seconds(0.7))
 
         // Glide to the top bar while the ground fades from red to white.
-        withAnimation(.timingCurve(0.2, 0, 0, 1, duration: 0.9)) {
+        withAnimation(.timingCurve(0.2, 0, 0, 1, duration: 0.6)) {
             atTop = true
             logoHeight = BrandBar.logoHeight
             redOpacity = 0
             colourMix = 1
         }
-        try? await Task.sleep(for: .seconds(1.0))
+        try? await Task.sleep(for: .seconds(0.65))
         onFinished()
     }
 }

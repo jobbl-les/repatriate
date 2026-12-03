@@ -67,8 +67,26 @@ struct NMPROrganisation: Decodable, Equatable {
     let contactNumber: String?
 }
 
+/// Number Intel details attached to an event (current network, IMEI...).
+struct NMPRMsisdnInfo: Decodable, Equatable {
+    /// Current network for the MSISDN.
+    let onNetwork: String?
+    /// Original network for the MSISDN.
+    let originNetwork: String?
+    /// Whether the number has been ported.
+    let isPorted: Bool?
+    /// IMEI associated with the MSISDN.
+    let imei: String?
+    /// Date of the last SIM change.
+    let lastSimChange: String?
+    /// Date of the last device change.
+    let lastDeviceChange: String?
+}
+
 /// One history event from the search response; only the fields the app shows.
 struct NMPREvent: Decodable, Equatable {
+    /// Number Intel details, when the event carries them.
+    let msisdnInfo: NMPRMsisdnInfo?
     /// Event type: block, unblock, crime, asset, ownership, ...
     let type: String?
     /// ISO-8601 date of the event.
@@ -94,7 +112,9 @@ struct NMPREvent: Decodable, Equatable {
 struct NMPRSearchResult: Decodable, Equatable {
     /// At-a-glance flags.
     let summary: NMPRSearchSummary?
-    /// History events (may be absent).
+    /// History events. The live API returns these under `results`.
+    let results: [NMPREvent]?
+    /// History events under the key the published spec uses (`events`).
     let events: [NMPREvent]?
 
     /// Decodes a raw response body.
@@ -112,7 +132,7 @@ struct NMPRSearchResult: Decodable, Equatable {
     ///
     /// - Parameter type: The event type to select (e.g. "block").
     func events(ofType type: String) -> [NMPREvent] {
-        (events ?? []).filter { $0.type == type }
+        (results ?? events ?? []).filter { $0.type == type }
             .sorted { ($0.parsedDate ?? .distantPast) > ($1.parsedDate ?? .distantPast) }
     }
 }

@@ -9,7 +9,7 @@ struct NMPRSearchRequest: Encodable {
     let identifier: String
 
     /// ID / Personal Access Token of the agent performing the search.
-    let agentId: String
+    var agentId: String
 
     /// Reason for the search (one of the API's `reasonCode` enum values).
     let reasonCode: String

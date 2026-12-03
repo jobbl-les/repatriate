@@ -72,10 +72,10 @@ struct ContentView: View {
                                  onCancel: model.reset)
             case .searching(let sim):
                 ProgressView("Looking up \(sim.title)…")
-            case .summary(let sim, let result, let raw):
-                ResultView(sim: sim, content: .summary(result), rawText: raw, onDone: model.reset)
-            case .failure(let sim, let text):
-                ResultView(sim: sim, content: .failure(text), rawText: text, onDone: model.reset)
+            case .summary(let sim, let result, let raw, let exchange):
+                ResultView(sim: sim, content: .summary(result), rawText: raw, exchange: exchange, onDone: model.reset)
+            case .failure(let sim, let text, let exchange):
+                ResultView(sim: sim, content: .failure(text), rawText: text, exchange: exchange, onDone: model.reset)
             }
         }
         // Fill the space under the brand bar so the bar stays pinned at the top

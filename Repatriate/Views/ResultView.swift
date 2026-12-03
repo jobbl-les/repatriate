@@ -30,8 +30,12 @@ struct ResultView: View {
     let content: ResultContent
     /// Unprocessed API reply (or error text), offered for copying while debugging.
     let rawText: String
+    /// Full request and response text for the "See raw" sheet.
+    let exchange: String
     /// Return to the SIM chooser.
     let onDone: () -> Void
+    /// Whether the "See raw" sheet is showing.
+    @State private var showRaw = false
     /// Whether the raw text was just copied (drives the button label).
     @State private var copied = false
 
@@ -59,11 +63,17 @@ struct ResultView: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
+            Button { showRaw = true } label: {
+                Label("See raw", systemImage: "chevron.left.forwardslash.chevron.right")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
             Button("Done", action: onDone)
                 .buttonStyle(.borderedProminent)
                 .frame(maxWidth: .infinity)
         }
         .padding()
+        .sheet(isPresented: $showRaw) { RawExchangeView(text: exchange) }
     }
 
     /// The flag rows, ordered most serious first.
@@ -128,6 +138,7 @@ struct ResultView: View {
             if let model = s.makeModel, !model.isEmpty {
                 detail("Make / model", [model])
             }
+            networkCard(result)
             if s.registered == true { ownerCard(result) }
             if s.blocked == true { blockCard(result) }
             if s.crime == true { crimeCard(result) }
@@ -138,12 +149,19 @@ struct ResultView: View {
     /// Registered owner's name, email and phone numbers from ownership events.
     @ViewBuilder
     private func ownerCard(_ result: NMPRSearchResult) -> some View {
-        let accounts = result.events(ofType: "ownership").compactMap(\.account)
-        let names = unique(accounts.compactMap(\.name))
-        let emails = unique(accounts.compactMap(\.email))
-        let phones = unique(accounts.flatMap { $0.phone ?? [] }.compactMap(\.number))
-        let lines = names + emails + phones
-        if !lines.isEmpty { detail("Registered owner", lines) }
+        // The live API reports owners as "account" events (newest first); show the latest.
+        let accounts = (result.events(ofType: "account") + result.events(ofType: "ownership"))
+            .sorted { ($0.parsedDate ?? .distantPast) > ($1.parsedDate ?? .distantPast) }
+            .compactMap(\.account)
+        if let latest = accounts.first {
+            let name = latest.name?.trimmingCharacters(in: .whitespaces) ?? ""
+            let lines = unique([name, latest.email ?? ""]
+                               + (latest.phone ?? []).compactMap(\.number))
+            if !lines.isEmpty {
+                detail(accounts.count > 1 ? "Registered owner (latest of \(accounts.count) records)"
+                                          : "Registered owner", lines)
+            }
+        }
     }
 
     /// The most recent network block: network name and date.
@@ -177,6 +195,23 @@ struct ResultView: View {
         }
     }
 
+    /// Current network, IMEI etc. from Number Intel, when the API returns it.
+    @ViewBuilder
+    private func networkCard(_ result: NMPRSearchResult) -> some View {
+        let infos = (result.results ?? result.events ?? []).compactMap(\.msisdnInfo)
+        if let info = infos.first {
+            let lines = [
+                info.onNetwork.map { "Current network: \($0)" },
+                info.originNetwork.map { "Original network: \($0)" },
+                info.isPorted.map { "Ported: " + ($0 ? "Yes" : "No") },
+                info.imei.map { "IMEI: \($0)" },
+                info.lastSimChange.map { "Last SIM change: \($0)" },
+                info.lastDeviceChange.map { "Last device change: \($0)" }
+            ].compactMap { $0 }
+            if !lines.isEmpty { detail("Network & device", lines) }
+        }
+    }
+
     /// De-duplicates while keeping order.
     private func unique(_ items: [String]) -> [String] {
         var seen = Set<String>()
@@ -202,17 +237,17 @@ struct ResultView: View {
                        asset: true, blocked: true, crime: true, found: false,
                        information: false, insurance: false, lost: true, registered: true,
                        makeModel: "Apple iPhone 15", searchHistory: nil),
-                   events: [
-                       NMPREvent(type: "block", date: "2024-03-02T10:00:00Z", reference: nil,
+                   results: nil, events: [
+                       NMPREvent(msisdnInfo: nil, type: "block", date: "2024-03-02T10:00:00Z", reference: nil,
                                  organisation: NMPROrganisation(name: "EE", contactEmail: nil, contactNumber: nil), account: nil),
-                       NMPREvent(type: "crime", date: nil, reference: "CR/12345/24",
+                       NMPREvent(msisdnInfo: nil, type: "crime", date: nil, reference: "CR/12345/24",
                                  organisation: NMPROrganisation(name: "Met Police", contactEmail: nil, contactNumber: nil), account: nil),
-                       NMPREvent(type: "asset", date: nil, reference: nil,
+                       NMPREvent(msisdnInfo: nil, type: "asset", date: nil, reference: nil,
                                  organisation: NMPROrganisation(name: "Acme Ltd", contactEmail: "a@acme.com", contactNumber: "0123"), account: nil),
-                       NMPREvent(type: "ownership", date: nil, reference: nil, organisation: nil,
+                       NMPREvent(msisdnInfo: nil, type: "ownership", date: nil, reference: nil, organisation: nil,
                                  account: NMPRAccount(name: "Jo Bloggs", email: "jo@x.com", phone: [NMPRPhone(number: "07700900000")]))
                    ])),
-               rawText: "{}", onDone: {})
+               rawText: "{}", exchange: "", onDone: {})
 }
 
 #Preview("Clear") {
@@ -221,6 +256,38 @@ struct ResultView: View {
                    summary: NMPRSearchSummary(
                        asset: nil, blocked: nil, crime: nil, found: nil, information: nil,
                        insurance: nil, lost: nil, registered: nil, makeModel: nil, searchHistory: []),
-                   events: [])),
-               rawText: "{}", onDone: {})
+                   results: nil, events: [])),
+               rawText: "{}", exchange: "", onDone: {})
+}
+
+/// Debug sheet showing the raw HTTP request and response, with a copy button.
+struct RawExchangeView: View {
+    /// The combined request/response text.
+    let text: String
+    /// Dismisses the sheet.
+    @Environment(\.dismiss) private var dismiss
+    /// Whether the text was just copied.
+    @State private var copied = false
+
+    /// Scrolling monospaced text with Copy and Close buttons.
+    var body: some View {
+        VStack(spacing: 12) {
+            ScrollView {
+                Text(text)
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Button {
+                UIPasteboard.general.string = text
+                copied = true
+            } label: {
+                Label(copied ? "Copied" : "Copy request and response", systemImage: "doc.on.doc")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            Button("Close") { dismiss() }
+        }
+        .padding()
+    }
 }

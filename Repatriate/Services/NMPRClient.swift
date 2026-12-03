@@ -40,6 +40,9 @@ struct NMPRRawResult {
     let statusCode: Int
     /// Response body, pretty-printed if it was valid JSON, else verbatim.
     let body: String
+    /// Full request and response as text, for the "See raw" debug view.
+    /// The bearer token and the PAT are replaced by `<redacted>`.
+    let exchange: String
 }
 
 /// Thin client for the NMPR v2 web service.
@@ -82,6 +85,16 @@ struct NMPRClient {
         )
         request.httpBody = try JSONEncoder().encode(payload)
 
+        // Text copy of the request for debugging, with secrets masked.
+        var shown = payload
+        shown.agentId = "<redacted>"
+        let shownBody = (try? JSONEncoder().encode(shown)).map(Self.prettyPrint) ?? ""
+        var requestDump = "REQUEST\n\(request.httpMethod ?? "") \(request.url?.absoluteString ?? "")\n"
+        for (name, value) in (request.allHTTPHeaderFields ?? [:]).sorted(by: { $0.key < $1.key }) {
+            requestDump += "\(name): \(name == "Authorization" ? "Bearer <redacted>" : value)\n"
+        }
+        requestDump += "\n\(shownBody)"
+
         // Send it, mapping transport failures into our error type.
         let data: Data
         let response: URLResponse
@@ -98,7 +111,14 @@ struct NMPRClient {
         if !(200..<300).contains(http.statusCode), body.lowercased().contains("agentid") {
             throw NMPRError.invalidPAT(body: body)
         }
-        return NMPRRawResult(statusCode: http.statusCode, body: body)
+        // Text copy of the response (status line, headers, body).
+        var responseDump = "RESPONSE\nHTTP \(http.statusCode)\n"
+        for (name, value) in http.allHeaderFields.sorted(by: { "\($0.key)" < "\($1.key)" }) {
+            responseDump += "\(name): \(value)\n"
+        }
+        responseDump += "\n\(body)"
+        return NMPRRawResult(statusCode: http.statusCode, body: body,
+                             exchange: requestDump + "\n\n" + responseDump)
     }
 
     /// Pretty-print JSON data for display; fall back to the raw text.

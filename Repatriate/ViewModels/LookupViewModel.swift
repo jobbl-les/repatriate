@@ -12,9 +12,9 @@ final class LookupViewModel: ObservableObject {
         /// API call in flight.
         case searching(SpecialSIM)
         /// Search succeeded; the parsed summary to display.
-        case summary(SpecialSIM, NMPRSearchResult, raw: String)
+        case summary(SpecialSIM, NMPRSearchResult, raw: String, exchange: String)
         /// Search failed or returned something unreadable; text to display.
-        case failure(SpecialSIM, String)
+        case failure(SpecialSIM, String, exchange: String)
     }
 
     /// Current step of the flow; the views switch on this.
@@ -42,13 +42,13 @@ final class LookupViewModel: ObservableObject {
             let result = try await client.search(msisdn: sim.msisdn)
             if (200..<300).contains(result.statusCode),
                let parsed = NMPRSearchResult.parse(body: result.body) {
-                phase = .summary(sim, parsed, raw: result.body)
+                phase = .summary(sim, parsed, raw: result.body, exchange: result.exchange)
             } else {
                 // Non-2xx or no summary block: show the raw reply so nothing is hidden.
-                phase = .failure(sim, "HTTP \(result.statusCode)\n\n\(result.body)")
+                phase = .failure(sim, "HTTP \(result.statusCode)\n\n\(result.body)", exchange: result.exchange)
             }
         } catch {
-            phase = .failure(sim, error.localizedDescription)
+            phase = .failure(sim, error.localizedDescription, exchange: error.localizedDescription)
         }
     }
 

@@ -2,3 +2,10 @@
 xcuserdata/
 build/
 DerivedData/
+
+# NMPR credentials (proof-of-concept; never commit)
+Repatriate/Secrets.plist
+
+# Recipero integration documentation (not for the repo)
+*.pdf
+!tools/sim-labels/sim-labels.pdf

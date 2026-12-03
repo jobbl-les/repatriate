@@ -2,8 +2,14 @@ import Foundation
 
 /// Errors surfaced by `NMPRClient`.
 enum NMPRError: LocalizedError {
-    /// No API credential has been configured yet (scaffold state).
+    /// No credentials file has been added yet.
     case notConfigured
+    /// The user has not added a Personal Access Token in Settings.
+    case missingPAT
+    /// Recipero rejected the user's Personal Access Token (revoked or expired).
+    case invalidPAT(body: String)
+    /// The OAuth2 token request was rejected or malformed.
+    case tokenRequestFailed(status: Int, body: String)
     /// The server answered with something that is not an HTTP response.
     case invalidResponse
     /// Transport-level failure (offline, TLS, timeout...).
@@ -13,7 +19,13 @@ enum NMPRError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notConfigured:
-            return "No NMPR API key has been configured yet. Set AppConfig.agentId."
+            return AppSecrets.missingMessage
+        case .missingPAT:
+            return "No Personal Access Token yet. Tap the gear icon at the top right and add your NMPR token."
+        case .invalidPAT(let body):
+            return "Recipero did not accept your Personal Access Token. It may have been revoked or expired. Tap the gear icon at the top right to replace it.\n\n\(body)"
+        case .tokenRequestFailed(let status, let body):
+            return "Token request failed (HTTP \(status)).\n\n\(body)"
         case .invalidResponse:
             return "The server returned an invalid response."
         case .transport(let error):
@@ -36,6 +48,8 @@ struct NMPRRawResult {
 struct NMPRClient {
     /// Session used for requests; injectable so tests can stub the network.
     var session: URLSession = .shared
+    /// Source of OAuth2 access tokens (shared so the token is cached).
+    var tokens = TokenProvider()
 
     /// Perform `POST /search` for the given MSISDN.
     ///
@@ -44,20 +58,23 @@ struct NMPRClient {
     ///   (non-2xx responses are returned, not thrown, so they can be shown).
     /// - Throws: `NMPRError` if unconfigured or the request cannot complete.
     func search(msisdn: String) async throws -> NMPRRawResult {
-        // Refuse to call out with the placeholder credential.
-        guard AppConfig.isConfigured else { throw NMPRError.notConfigured }
+        // Refuse to call out until real credentials have been supplied.
+        guard let secrets = AppSecrets.load() else { throw NMPRError.notConfigured }
+        // The user's own Personal Access Token identifies them as the searcher.
+        guard let pat = PATStore.current() else { throw NMPRError.missingPAT }
+        // Get (or reuse) an OAuth2 access token.
+        let accessToken = try await tokens.token(using: secrets)
 
         // Build the request from the YAML's /search definition.
         var request = URLRequest(url: AppConfig.baseURL.appendingPathComponent("search"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        // TODO: confirm with Recipero whether an additional auth header
-        // (e.g. a subscription key) is required beyond `agentId` in the body.
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
 
         let payload = NMPRSearchRequest(
             identifier: msisdn,
-            agentId: AppConfig.agentId,
+            agentId: pat,
             reasonCode: AppConfig.reasonCode,
             updateMobileNetworkStatus: AppConfig.updateMobileNetworkStatus,
             includeRelatedEvents: AppConfig.includeRelatedEvents
@@ -74,7 +91,13 @@ struct NMPRClient {
         }
         guard let http = response as? HTTPURLResponse else { throw NMPRError.invalidResponse }
 
-        return NMPRRawResult(statusCode: http.statusCode, body: Self.prettyPrint(data))
+        let body = Self.prettyPrint(data)
+        // An invalid PAT comes back as an error mentioning the agentId (per
+        // Recipero's integration guide); tell the user how to fix it.
+        if !(200..<300).contains(http.statusCode), body.lowercased().contains("agentid") {
+            throw NMPRError.invalidPAT(body: body)
+        }
+        return NMPRRawResult(statusCode: http.statusCode, body: body)
     }
 
     /// Pretty-print JSON data for display; fall back to the raw text.

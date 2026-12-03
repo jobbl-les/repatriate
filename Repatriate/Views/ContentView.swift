@@ -6,6 +6,10 @@ struct ContentView: View {
     @StateObject private var model = LookupViewModel()
     /// Face ID gate; the lookup flow is hidden until it unlocks.
     @StateObject private var auth = AuthViewModel()
+    /// Keychain-backed Personal Access Token store, edited in Settings.
+    @StateObject private var pat = PATStore()
+    /// Whether the Settings sheet is showing.
+    @State private var showSettings = false
     /// Whether the opening animation has finished (plays once per launch).
     @State private var introFinished = false
     /// Used to re-lock the app when it goes to the background.
@@ -22,7 +26,19 @@ struct ContentView: View {
                 }
             } else {
                 VStack(spacing: 0) {
+                    // Brand bar with a Settings gear once signed in.
                     BrandBar()
+                        .overlay(alignment: .trailing) {
+                            if auth.state == .unlocked {
+                                Button { showSettings = true } label: {
+                                    Image(systemName: "gearshape")
+                                        .font(.title3)
+                                        .padding(.horizontal, 16)
+                                        .frame(maxHeight: .infinity)
+                                }
+                                .accessibilityLabel("Settings")
+                            }
+                        }
                     if auth.state == .unlocked {
                         lookupFlow
                     } else {
@@ -31,6 +47,7 @@ struct ContentView: View {
                 }
                 .background(Color.white)
                 .tint(Theme.red)
+                .sheet(isPresented: $showSettings) { SettingsView(store: pat) }
             }
         }
         // Re-lock on background; prompt again when returning to the app.
@@ -59,6 +76,9 @@ struct ContentView: View {
                 ResultView(sim: sim, text: text, onDone: model.reset)
             }
         }
+        // Fill the space under the brand bar so the bar stays pinned at the top
+        // on screens that are not scrollable.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
